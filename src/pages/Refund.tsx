@@ -7,28 +7,28 @@ export default function Refund() {
           <p className="section-subtitle">Legal</p>
           <h1 className="section-title">Refund & Return Policy</h1>
           <div className="gold-divider mt-4 mb-2" />
-          <p className="text-gray-400 text-sm">Last updated: December 2026</p>
+          <p className="text-stone-500 text-sm">Last updated: December 2026</p>
         </div>
 
         {/* Quick Summary */}
-        <div className="bg-[#1e5c1e]/20 border border-[#1e5c1e]/40 rounded-2xl p-6 mb-10">
-          <h2 className="font-serif text-xl font-bold text-white mb-4">Quick Summary</h2>
+        <div className="bg-[#ecfdf5] border border-[#a7f3d0] rounded-2xl p-6 mb-10">
+          <h2 className="font-serif text-xl font-bold text-[#14532d] mb-4">Quick Summary</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
               { icon: '🚫', title: 'No Returns', desc: 'Products once sold will not be returned' },
               { icon: '🔁', title: 'No Exchange', desc: 'Products once sold will not be exchanged' },
               { icon: '📞', title: 'Order Support', desc: 'Call/WhatsApp us for order assistance' },
             ].map(({ icon, title, desc }) => (
-              <div key={title} className="text-center p-4 bg-[#0f1a0f] rounded-xl">
+              <div key={title} className="text-center p-4 bg-white border border-[#e8e2d5] rounded-xl shadow-sm">
                 <div className="text-3xl mb-2">{icon}</div>
-                <div className="text-white font-semibold mb-1">{title}</div>
-                <div className="text-gray-400 text-sm">{desc}</div>
+                <div className="text-[#1c1917] font-semibold mb-1">{title}</div>
+                <div className="text-stone-600 text-sm">{desc}</div>
               </div>
             ))}
           </div>
         </div>
 
-        <div className="space-y-6 text-gray-300">
+        <div className="space-y-6 text-stone-700">
           {[
             {
               title: '1. No Exchange or Return Policy',
@@ -48,8 +48,8 @@ export default function Refund() {
             },
           ].map(({ title, content }) => (
             <section key={title} className="card p-6">
-              <h2 className="font-serif text-xl font-bold text-white mb-3">{title}</h2>
-              <p className="leading-relaxed whitespace-pre-line">{content}</p>
+              <h2 className="font-serif text-xl font-bold text-[#1c1917] mb-3">{title}</h2>
+              <p className="text-stone-700 leading-relaxed whitespace-pre-line">{content}</p>
             </section>
           ))}
         </div>
