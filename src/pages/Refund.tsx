@@ -7,7 +7,7 @@ export default function Refund() {
           <p className="section-subtitle">Legal</p>
           <h1 className="section-title">Refund & Return Policy</h1>
           <div className="gold-divider mt-4 mb-2" />
-          <p className="text-gray-400 text-sm">Last updated: September 2026</p>
+          <p className="text-gray-400 text-sm">Last updated: December 2026</p>
         </div>
 
         {/* Quick Summary */}
@@ -15,9 +15,9 @@ export default function Refund() {
           <h2 className="font-serif text-xl font-bold text-white mb-4">Quick Summary</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { icon: '📅', title: '7-Day Returns', desc: 'Return within 7 days of delivery' },
-              { icon: '💰', title: 'Full Refund', desc: 'On damaged or wrong products' },
-              { icon: '🔄', title: 'Easy Process', desc: 'Call/WhatsApp us to initiate' },
+              { icon: '🚫', title: 'No Returns', desc: 'Products once sold will not be returned' },
+              { icon: '🔁', title: 'No Exchange', desc: 'Products once sold will not be exchanged' },
+              { icon: '📞', title: 'Order Support', desc: 'Call/WhatsApp us for order assistance' },
             ].map(({ icon, title, desc }) => (
               <div key={title} className="text-center p-4 bg-[#0f1a0f] rounded-xl">
                 <div className="text-3xl mb-2">{icon}</div>
@@ -31,32 +31,20 @@ export default function Refund() {
         <div className="space-y-6 text-gray-300">
           {[
             {
-              title: '1. Eligible Returns',
-              content: `You can return products within 7 days of delivery if: (a) The product is damaged or defective. (b) The wrong product was delivered. (c) The product significantly differs from its description. (d) The product is past its best-before date on arrival. Products must be in original, unopened packaging. Opened or partially used products are not eligible for return unless the quality issue is reported within 24 hours of opening.`,
+              title: '1. No Exchange or Return Policy',
+              content: `Products once sold cannot be exchanged or returned under any circumstances. All sales are final. Customers are advised to verify the product variety, bag weight, quantity, and pickup details carefully before placing an order.`,
             },
             {
-              title: '2. Non-Returnable Items',
-              content: `The following cannot be returned: (a) Products that have been opened and used. (b) Products damaged due to improper storage by the customer. (c) Products ordered on sale or at special discounted rates (unless damaged). (d) Wholesale/bulk orders (subject to separate contract terms).`,
+              title: '2. Order Verification Before Checkout',
+              content: `Please review your selected rice varieties, pack sizes, and designated parcel counter details carefully before completing your order. Once an order is placed and confirmed, no exchange, return, or refund will be entertained.`,
             },
             {
-              title: '3. How to Initiate a Return',
-              content: `To initiate a return: (1) Contact us within 7 days of delivery via WhatsApp (+91 78109 90099), phone, or email. (2) Provide your order ID, reason for return, and photos of the product/packaging. (3) Our team will review your request within 24 hours. (4) If approved, we will arrange a free pick-up from your address within 2–3 business days. (5) Refund will be processed after the returned product is received and verified.`,
+              title: '3. Quality & Packaging Assurance',
+              content: `At Hariharan Traders Rice, every consignment is quality-checked and securely packed prior to dispatch. As rice is a food commodity, products once sold are strictly non-returnable and non-exchangeable.`,
             },
             {
-              title: '4. Refund Processing',
-              content: `Approved refunds will be processed within 5–7 business days after return verification. UPI payments will be refunded to the original UPI ID. COD orders will be refunded via bank transfer (NEFT/IMPS) — please share your bank details. If the refund does not reflect within 7 business days, please contact your bank before reaching out to us.`,
-            },
-            {
-              title: '5. Order Cancellation',
-              content: `You may cancel your order before it is dispatched. Once dispatched, cancellation is not possible — you may initiate a return upon delivery. To cancel, contact us immediately via WhatsApp or phone with your order ID. Refund for cancelled orders will be processed within 3–5 business days.`,
-            },
-            {
-              title: '6. Damaged in Transit',
-              content: `If your product arrives visibly damaged, please: (a) Refuse delivery and note the damage on the delivery receipt. (b) Or, if you have already accepted delivery, take photos immediately and contact us within 24 hours. We will arrange a full replacement or refund at no additional cost.`,
-            },
-            {
-              title: '7. Contact for Returns',
-              content: `Returns & Refunds: WhatsApp: +91 78109 90099 | Email: hariharantradersorders@gmail.com | Phone: +91 78109 90099 (Mon–Sat, 9 AM–6 PM IST)`,
+              title: '4. Contact for Inquiries',
+              content: `For any questions before placing an order: WhatsApp: +91 78109 90099 | Email: hariharantradersorders@gmail.com | Phone: +91 78109 90099 (Mon–Sat, 9 AM–6 PM IST)`,
             },
           ].map(({ title, content }) => (
             <section key={title} className="card p-6">
