@@ -473,7 +473,7 @@ export const products: Product[] = [
   },
   {
     id: 'rm-017',
-    name: 'Raja Rajaun Brand Rice',
+    name: 'Raja Rajan Brand Rice',
     nameTa: 'ராஜா ராஜாவுன் பிராண்ட் அரிசி',
     slug: 'raja-rajaun-brand-rice',
     variety: 'Non-Basmati',
@@ -490,7 +490,7 @@ export const products: Product[] = [
     cookingTime: '15–18 min',
     bestFor: ['Daily meals', 'South Indian thali'],
     badges: ['Since 1981', 'Rajabogam Arisi', 'Trusted Brand'],
-    prices: [{ weight: '26 kg', weightKg: 26, price: 2080 }],
+    prices: [{ weight: '26 kg', weightKg: 26, price: 2150, originalPrice: 2350 }],
     stock: 350,
     rating: 4.6,
     reviews: 27,

@@ -2,13 +2,15 @@
 import { create } from 'zustand';
 import { Product } from '../types';
 import { products as initialProducts, varieties as initialVarieties } from '../data/products';
+import { useCartStore } from './cartStore';
 
 interface ProductsState {
   products: Product[];
   varieties: string[];
   isLoading: boolean;
+  hasLoadedFromServer: boolean;
   error: string | null;
-  fetchProducts: () => Promise<void>;
+  fetchProducts: (options?: { forceFresh?: boolean }) => Promise<boolean>;
 }
 
 function safeArray<T>(val: unknown, fallback: T[] = []): T[] {
@@ -43,12 +45,14 @@ export const useProductsStore = create<ProductsState>((set) => ({
   products: initialProducts.map(normalizeProduct),
   varieties: initialVarieties,
   isLoading: false,
+  hasLoadedFromServer: false,
   error: null,
 
-  fetchProducts: async () => {
+  fetchProducts: async (options) => {
     set({ isLoading: true, error: null });
     try {
-      const res = await fetch('/api/products');
+      const url = options?.forceFresh ? `/api/products?fresh=1&_=${Date.now()}` : '/api/products';
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       const data: Product[] = await res.json();
       if (Array.isArray(data) && data.length > 0) {
@@ -58,14 +62,18 @@ export const useProductsStore = create<ProductsState>((set) => ({
           products: normalized,
           varieties: uniqueVarieties,
           isLoading: false,
+          hasLoadedFromServer: true,
           error: null,
         });
+        return useCartStore.getState().syncWithCatalog(normalized);
       } else {
-        set({ isLoading: false });
+        set({ isLoading: false, hasLoadedFromServer: true });
+        return false;
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to fetch products';
-      set({ isLoading: false, error: message });
+      set({ isLoading: false, hasLoadedFromServer: true, error: message });
+      return false;
     }
   },
 }));

@@ -8,8 +8,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // Cache products at the Vercel CDN Edge for 1 hour to prevent Fast Origin Transfer consumption
-  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  // Bypass edge cache when explicitly requested (e.g. after admin edits or checkout verification)
+  // Otherwise cache at Vercel CDN Edge for 60s with must-revalidate so price updates propagate promptly
+  const isFresh = req.query.fresh === '1' || req.query.fresh === 'true';
+  if (isFresh) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  } else {
+    res.setHeader('Cache-Control', 'public, s-maxage=60, must-revalidate');
+  }
 
   const variety = req.query.variety as string | undefined;
 

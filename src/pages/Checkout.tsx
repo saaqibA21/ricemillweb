@@ -1,10 +1,11 @@
 // src/pages/Checkout.tsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { CreditCard, Smartphone, Package, Check, ArrowRight, Building2, MapPin, ChevronLeft } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
 import { useOrdersStore } from '../store/ordersStore';
+import { useProductsStore } from '../store/productsStore';
 import { Address } from '../types';
 import toast from 'react-hot-toast';
 import BranchSelector from '../components/checkout/BranchSelector';
@@ -36,6 +37,18 @@ export default function Checkout() {
 
   const total = totalPrice();
   const grandTotal = total;
+
+  useEffect(() => {
+    if (useCartStore.getState().items.length === 0) return;
+    useProductsStore
+      .getState()
+      .fetchProducts({ forceFresh: true })
+      .then((priceChanged) => {
+        if (priceChanged) {
+          toast('Cart prices have been updated to the latest rates.');
+        }
+      });
+  }, []);
 
   if (items.length === 0) {
     return (
@@ -105,14 +118,17 @@ export default function Checkout() {
       razorpayOrderId,
     };
 
+    const latestItems = useCartStore.getState().items;
+    const latestTotal = useCartStore.getState().totalPrice();
+
     let serverOrderId: string | undefined;
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items,
-          total: grandTotal,
+          items: latestItems,
+          total: latestTotal,
           paymentMethod: method,
           address: fullAddress,
         }),
@@ -128,8 +144,8 @@ export default function Checkout() {
     }
 
     const order = placeOrder(
-      items,
-      grandTotal,
+      latestItems,
+      latestTotal,
       fullAddress,
       method,
       serverOrderId
@@ -148,6 +164,14 @@ export default function Checkout() {
     }
 
     setProcessing(true);
+
+    const priceChanged = await useProductsStore.getState().fetchProducts({ forceFresh: true });
+    const freshTotal = useCartStore.getState().totalPrice();
+    if (priceChanged || freshTotal !== grandTotal) {
+      setProcessing(false);
+      toast.error('Product prices were updated to current rates. Please review your order total and try again.', { duration: 5000 });
+      return;
+    }
 
     // Case 1: Cash on Delivery / Pay on Counter Collection
     if (paymentMethod === 'cod') {

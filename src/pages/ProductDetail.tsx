@@ -1,5 +1,5 @@
 // src/pages/ProductDetail.tsx
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ShoppingCart, Star, ArrowLeft, Check, Truck, Shield, Award } from 'lucide-react';
 import { getProductBySlug } from '../data/products';
@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
   const products = useProductsStore((s) => s.products);
+  const hasLoadedFromServer = useProductsStore((s) => s.hasLoadedFromServer);
   const product = products.find((p) => p.slug === slug) || getProductBySlug(slug || '');
   const addItem = useCartStore((s) => s.addItem);
   const { t, lang } = useTranslation();
@@ -22,34 +23,60 @@ export default function ProductDetail() {
   );
   const [quantity, setQuantity] = useState(1);
   const [activeImg, setActiveImg] = useState(0);
+  const prevSlugRef = useRef<string | undefined>(slug);
+
+  // Keep selectedWeight synchronized whenever product data loads from server or slug changes
+  useEffect(() => {
+    if (!product || !product.prices?.length) return;
+    const isSlugChanged = prevSlugRef.current !== slug;
+    prevSlugRef.current = slug;
+    setSelectedWeight((prev) => {
+      if (isSlugChanged) return product.prices[0];
+      return product.prices.find((p) => p.weight === prev.weight) || product.prices[0];
+    });
+    if (isSlugChanged) {
+      setActiveImg(0);
+      setQuantity(1);
+    }
+  }, [product, slug]);
 
   if (!product) {
     return (
       <main className="pt-24 pb-20 min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="text-6xl mb-4">🌾</div>
-          <h2 className="font-serif text-3xl text-white mb-4">Product not found</h2>
+          <h2 className="font-serif text-3xl text-[#1c1917] mb-4">Product not found</h2>
           <Link to="/shop" className="btn-primary">Back to Shop</Link>
         </div>
       </main>
     );
   }
 
+  // Always derive the active price option directly from the current product.prices array
+  const activeWeight =
+    product.prices.find((p) => p.weight === selectedWeight.weight) ||
+    product.prices[0] ||
+    selectedWeight;
+
   const displayName = isTa && product.nameTa ? product.nameTa : product.name;
   const displayVariety = isTa && product.varietyTa ? product.varietyTa : product.variety;
   const displayDesc = isTa && product.longDescriptionTa ? product.longDescriptionTa : product.longDescription;
 
   const handleAddToCart = () => {
-    addItem(product, selectedWeight, quantity);
+    if (!hasLoadedFromServer) {
+      toast('Fetching latest live rate, please wait a moment...');
+      return;
+    }
+    addItem(product, activeWeight, quantity);
     toast.success(`${displayName} கூடையில் சேர்க்கப்பட்டது!`, {
       style: { background: '#ffffff', color: '#1c1917', border: '1px solid #d4a017' },
       iconTheme: { primary: '#d4a017', secondary: '#ffffff' },
     });
   };
 
-  const discount = selectedWeight.originalPrice
+  const discount = activeWeight.originalPrice
     ? Math.round(
-        ((selectedWeight.originalPrice - selectedWeight.price) / selectedWeight.originalPrice) * 100
+        ((activeWeight.originalPrice - activeWeight.price) / activeWeight.originalPrice) * 100
       )
     : null;
 
@@ -171,7 +198,7 @@ export default function ProductDetail() {
                     key={p.weight}
                     onClick={() => setSelectedWeight(p)}
                     className={`px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-95 ${
-                      selectedWeight.weight === p.weight
+                      activeWeight.weight === p.weight
                         ? 'bg-[#d4a017] border-[#d4a017] text-[#1c1917] font-bold shadow-sm ring-1 ring-[#d4a017]'
                         : 'border-[#e8e2d5] bg-white text-stone-700 hover:border-[#d4a017] hover:bg-[#faf8f5]'
                     }`}
@@ -184,24 +211,30 @@ export default function ProductDetail() {
 
             {/* Price */}
             <div className="mb-6">
-              <div className="flex items-baseline gap-2.5 sm:gap-3">
-                <span className="text-[#b7860e] font-bold text-3xl sm:text-4xl">
-                  ₹{selectedWeight.price.toLocaleString()}
-                </span>
-                {selectedWeight.originalPrice && (
-                  <span className="text-stone-400 text-lg sm:text-xl line-through">
-                    ₹{selectedWeight.originalPrice.toLocaleString()}
-                  </span>
-                )}
-                {discount && (
-                  <span className="badge bg-[#d4a017] text-[#1c1917] text-xs sm:text-sm font-bold shadow-sm">
-                    {discount}% OFF
-                  </span>
-                )}
-              </div>
-              <p className="text-stone-500 text-xs sm:text-sm mt-1 font-medium">
-                Per {selectedWeight.weight} · Incl. all taxes
-              </p>
+              {!hasLoadedFromServer ? (
+                <div className="text-stone-500 text-sm font-medium py-3">Loading live price...</div>
+              ) : (
+                <>
+                  <div className="flex items-baseline gap-2.5 sm:gap-3">
+                    <span className="text-[#b7860e] font-bold text-3xl sm:text-4xl">
+                      ₹{activeWeight.price.toLocaleString()}
+                    </span>
+                    {activeWeight.originalPrice && (
+                      <span className="text-stone-400 text-lg sm:text-xl line-through">
+                        ₹{activeWeight.originalPrice.toLocaleString()}
+                      </span>
+                    )}
+                    {discount && (
+                      <span className="badge bg-[#d4a017] text-[#1c1917] text-xs sm:text-sm font-bold shadow-sm">
+                        {discount}% OFF
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-stone-500 text-xs sm:text-sm mt-1 font-medium">
+                    Per {activeWeight.weight} · Incl. all taxes
+                  </p>
+                </>
+              )}
             </div>
 
             {/* Quantity + Add to Cart */}
@@ -225,10 +258,11 @@ export default function ProductDetail() {
               </div>
               <button
                 onClick={handleAddToCart}
-                className="btn-primary flex-1 justify-center text-base sm:text-lg py-3.5 sm:py-3 shadow-sm hover:shadow active:scale-[0.99]"
+                disabled={!hasLoadedFromServer}
+                className="btn-primary flex-1 justify-center text-base sm:text-lg py-3.5 sm:py-3 shadow-sm hover:shadow active:scale-[0.99] disabled:opacity-60 disabled:cursor-wait"
               >
                 <ShoppingCart className="w-5 h-5 stroke-[2.5]" />
-                Add to Cart
+                {hasLoadedFromServer ? 'Add to Cart' : 'Loading Rate...'}
               </button>
             </div>
 

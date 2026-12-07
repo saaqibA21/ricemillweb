@@ -57,7 +57,7 @@ export default function Shop() {
     }
 
     return list;
-  }, [searchQuery, selectedVariety, sortBy]);
+  }, [products, searchQuery, selectedVariety, sortBy]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

@@ -528,7 +528,7 @@ export default function AdminDashboard() {
       toast.success(isNewProduct ? 'New product created!' : 'Product updated successfully!');
       setEditingProduct(null);
       await fetchAdminProducts();
-      await useProductsStore.getState().fetchProducts();
+      await useProductsStore.getState().fetchProducts({ forceFresh: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error saving product';
       toast.error(msg, { duration: 6000 });
@@ -558,7 +558,7 @@ export default function AdminDashboard() {
 
       toast.success(`Product "${name}" deleted`);
       await fetchAdminProducts();
-      await useProductsStore.getState().fetchProducts();
+      await useProductsStore.getState().fetchProducts({ forceFresh: true });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error deleting product';
       toast.error(msg, { duration: 6000 });

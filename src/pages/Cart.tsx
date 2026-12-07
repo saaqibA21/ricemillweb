@@ -1,13 +1,28 @@
 // src/pages/Cart.tsx
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Trash2, Plus, Minus, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
 import { useAuthStore } from '../store/authStore';
+import { useProductsStore } from '../store/productsStore';
+import toast from 'react-hot-toast';
 
 export default function Cart() {
   const { items, removeItem, updateQuantity, totalPrice, totalItems } = useCartStore();
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (useCartStore.getState().items.length === 0) return;
+    useProductsStore
+      .getState()
+      .fetchProducts({ forceFresh: true })
+      .then((priceChanged) => {
+        if (priceChanged) {
+          toast('Cart prices have been updated to the latest rates.');
+        }
+      });
+  }, []);
 
   const total = totalPrice();
   const count = totalItems();
