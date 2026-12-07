@@ -1,50 +1,16 @@
 // api/create-order.ts
-// POST /api/create-order -> creates a Razorpay order
+// POST /api/create-order -> creates a Razorpay order and stores a pending checkout draft
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Razorpay from 'razorpay';
+import { getDb } from './_lib/db.js';
+import { getRazorpayCredentials, savePendingCheckout } from './_lib/razorpaySync.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  let key_id = (
-    process.env.RAZORPAY_KEY_ID ||
-    process.env.VITE_RAZORPAY_KEY_ID ||
-    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
-    process.env.RAZORPAY_ID ||
-    process.env.RAZORPAY_KEY ||
-    'rzp_live_TvzKbwe2pqaMGK'
-  ).replace(/^["']|["']$/g, '').trim();
-
-  let key_secret = (
-    process.env.RAZORPAY_KEY_SECRET ||
-    process.env.RAZORPAY_SECRET ||
-    process.env.RAZORPAY_SECRET_KEY ||
-    'rkcuEq8GzycrtjYW7e1g6xQF'
-  ).replace(/^["']|["']$/g, '').trim();
-
-  // Switch to live mode: override any test keys or invalid keys with active live credentials
-  if (
-    key_id.startsWith('rzp_test_') ||
-    key_id.includes('TiGmll') ||
-    key_id.includes('TrmpDad9') ||
-    key_id.includes('Trmq5qik') ||
-    key_id.includes('TrnP7Ngc') ||
-    !key_id.startsWith('rzp_')
-  ) {
-    key_id = 'rzp_live_TvzKbwe2pqaMGK';
-    key_secret = 'rkcuEq8GzycrtjYW7e1g6xQF';
-  }
-
-  if (
-    key_secret === 'D9kizd8ieZyFWvBn4hh6pkXw' ||
-    key_secret === 'UL4gABm9WZpam9GpcVHMapsI' ||
-    key_secret === 'b9fg63fl6584T5RrZG8CzN4G' ||
-    key_secret === 'ZDcZMEoiuvzuCdoZotcgPNDh'
-  ) {
-    key_secret = 'rkcuEq8GzycrtjYW7e1g6xQF';
-  }
+  const { key_id, key_secret } = getRazorpayCredentials();
 
   console.log('Using Razorpay Key ID:', key_id ? key_id.substring(0, 14) + '...' : 'NONE');
 
@@ -58,6 +24,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       currency?: string;
       receipt?: string;
       notes?: Record<string, string>;
+      draftOrder?: {
+        items?: any[];
+        total?: number;
+        address?: Record<string, any>;
+      };
     };
 
     const rawAmount = body.amount;
@@ -74,6 +45,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const currency = body.currency || 'INR';
     const receipt = body.receipt || `rcpt_${Date.now()}`;
 
+    const notes: Record<string, string> = { ...(body.notes || {}) };
+    if (body.draftOrder?.items && Array.isArray(body.draftOrder.items)) {
+      const summary = body.draftOrder.items
+        .map((i: any) => `${i.quantity || 1}x ${i.product?.name || 'Rice'} (${i.selectedWeight?.weight || ''})`)
+        .join(', ');
+      if (summary) {
+        notes.items = summary.slice(0, 240);
+      }
+    }
+
     const razorpay = new Razorpay({
       key_id,
       key_secret,
@@ -83,8 +64,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       amount: amountInPaise,
       currency,
       receipt,
-      notes: body.notes || {},
+      notes,
     });
+
+    // Persist draft order before opening Razorpay so UPI Intent / dropped tabs can be recovered
+    if (body.draftOrder?.items && body.draftOrder?.address) {
+      try {
+        const sql = getDb();
+        await savePendingCheckout(
+          sql,
+          order.id,
+          body.draftOrder.items,
+          Number(body.draftOrder.total) || Math.round(amountInPaise / 100),
+          body.draftOrder.address
+        );
+      } catch (draftErr) {
+        console.warn('Could not save pending checkout draft:', draftErr);
+      }
+    }
 
     return res.status(200).json({
       order_id: order.id,

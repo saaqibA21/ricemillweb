@@ -2,6 +2,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getDb } from '../_lib/db.js';
 import { sendEmailMessage } from '../_lib/email.js';
+import {
+  reconcileRecentRazorpayPayments,
+  UnmatchedRazorpayPayment,
+} from '../_lib/razorpaySync.js';
 
 function safeParse<T>(val: unknown, fallback: T): T {
   if (val === null || val === undefined) return fallback;
@@ -106,7 +110,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       sql`select * from export_requests order by created_at desc`,
     ]);
 
-    const orders = (rawOrders as any[]).map(mapAdminOrder);
+    let orders = (rawOrders as any[]).map(mapAdminOrder);
+
+    let recoveredRazorpayCount = 0;
+    let unmatchedRazorpayPayments: UnmatchedRazorpayPayment[] = [];
+    try {
+      const syncResult = await reconcileRecentRazorpayPayments(sql, orders);
+      recoveredRazorpayCount = syncResult.recoveredCount;
+      unmatchedRazorpayPayments = syncResult.unmatchedPayments;
+      if (recoveredRazorpayCount > 0) {
+        const refreshedOrders = await sql`select * from orders order by created_at desc`;
+        orders = (refreshedOrders as any[]).map(mapAdminOrder);
+      }
+    } catch (syncErr) {
+      console.warn('Razorpay reconciliation warning:', syncErr);
+    }
 
     // Compute metrics
     let totalRevenue = 0;
@@ -169,6 +187,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       orders,
       feedbacks,
       exportRequests,
+      recoveredRazorpayCount,
+      unmatchedRazorpayPayments,
     });
   } catch (err: unknown) {
     console.warn('Admin data fetch warning (returning fallback data):', err);

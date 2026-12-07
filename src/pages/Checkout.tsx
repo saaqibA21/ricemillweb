@@ -187,13 +187,44 @@ export default function Checkout() {
         throw new Error('Razorpay SDK failed to load. Please check your internet connection.');
       }
 
-      // 2. Call backend to create Razorpay Order
+      // 2. Build draft address & create Razorpay Order (saves pending draft before UPI app switch)
+      const draftItems = useCartStore.getState().items;
+      const draftAddress: Address = {
+        id: `addr-${Date.now()}`,
+        label: `${selectedBranch.service} - ${selectedBranch.branchName}`,
+        line1: `${selectedBranch.service}: ${selectedBranch.branchName}`,
+        line2: selectedBranch.address,
+        city: selectedBranch.city,
+        state: selectedBranch.state,
+        pincode: selectedBranch.digiPin || '000000',
+        isDefault: true,
+        service: selectedBranch.service,
+        branchId: selectedBranch.id,
+        branchName: selectedBranch.branchName,
+        branchAddress: selectedBranch.address,
+        branchPhone: selectedBranch.phone,
+        branchDigiPin: selectedBranch.digiPin,
+        contactPerson: selectedBranch.contactPerson,
+        receiverName: receiverName.trim(),
+        receiverPhone: receiverPhone.trim(),
+        receiverEmail: receiverEmail.trim(),
+        alternatePhone: alternatePhone.trim() || undefined,
+      };
+
       const toastId = toast.loading('Initializing secure Razorpay payment...');
-      const razorpayOrder = await createBackendRazorpayOrder(grandTotal, {
-        receiverName,
-        receiverPhone,
-        branch: selectedBranch.branchName,
-      });
+      const razorpayOrder = await createBackendRazorpayOrder(
+        freshTotal,
+        {
+          receiverName: receiverName.trim(),
+          receiverPhone: receiverPhone.trim(),
+          branch: selectedBranch.branchName,
+        },
+        {
+          items: draftItems,
+          total: freshTotal,
+          address: draftAddress,
+        }
+      );
       toast.dismiss(toastId);
 
       let razorpayKey = (

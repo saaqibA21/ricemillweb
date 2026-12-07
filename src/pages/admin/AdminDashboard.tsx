@@ -116,6 +116,18 @@ interface ExportRecord {
   created_at: string;
 }
 
+interface UnmatchedRazorpayPayment {
+  paymentId: string;
+  orderId: string | null;
+  amount: number;
+  method: string;
+  receiverName: string;
+  receiverPhone: string;
+  email: string;
+  branch: string;
+  createdAt: string;
+}
+
 interface AdminStats {
   totalRevenue: number;
   totalOrders: number;
@@ -200,6 +212,8 @@ export default function AdminDashboard() {
   const [testingEmail, setTestingEmail] = useState(false);
   const [dbWarning, setDbWarning] = useState<string | null>(null);
   const [isQuotaExceeded, setIsQuotaExceeded] = useState(false);
+  const [unmatchedPayments, setUnmatchedPayments] = useState<UnmatchedRazorpayPayment[]>([]);
+  const [recordingPaymentId, setRecordingPaymentId] = useState<string | null>(null);
 
   // Sales report download state
   const todayYMD = toLocalYMD(new Date());
@@ -263,6 +277,10 @@ export default function AdminDashboard() {
       setOrders(parsedOrders);
       setFeedbacks(data.feedbacks || []);
       setExportRequests(data.exportRequests || []);
+      setUnmatchedPayments(data.unmatchedRazorpayPayments || []);
+      if (data.recoveredRazorpayCount > 0) {
+        toast.success(`Auto-recovered ${data.recoveredRazorpayCount} paid Razorpay order(s)!`, { duration: 5000 });
+      }
       if (data.dbWarning) {
         setDbWarning(data.dbWarning);
         setIsQuotaExceeded(Boolean(data.isQuota));
@@ -670,6 +688,53 @@ export default function AdminDashboard() {
 
   const reportSummary = useMemo(() => computeReportSummary(reportData.filtered), [reportData.filtered]);
 
+  const handleRecordUnmatchedPayment = async (p: UnmatchedRazorpayPayment) => {
+    const note = window.prompt(
+      `Enter rice variety / bag details for ${p.receiverName} (₹${p.amount}) or leave default:`,
+      `Razorpay Paid Order (${p.paymentId})`
+    );
+    if (note === null) return;
+
+    setRecordingPaymentId(p.paymentId);
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: [
+            {
+              product: { name: note.trim() || `Razorpay Paid Order (${p.paymentId})` },
+              selectedWeight: { weight: 'As paid', price: p.amount },
+              quantity: 1,
+            },
+          ],
+          total: p.amount,
+          paymentMethod: 'razorpay',
+          address: {
+            fullName: p.receiverName,
+            receiverName: p.receiverName,
+            phone: p.receiverPhone,
+            receiverPhone: p.receiverPhone,
+            email: p.email,
+            receiverEmail: p.email,
+            branchName: p.branch,
+            service: 'Parcel Counter',
+            city: p.branch,
+            razorpayPaymentId: p.paymentId,
+            razorpayOrderId: p.orderId || undefined,
+          },
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to record order');
+      toast.success(`Order recorded for ${p.receiverName} (₹${p.amount})`);
+      await fetchData();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to record order');
+    } finally {
+      setRecordingPaymentId(null);
+    }
+  };
+
   const handleDownloadCsv = () => {
     if (reportMode === 'custom' && reportFromDate && reportToDate && reportFromDate > reportToDate) {
       toast.error('Start date cannot be after end date');
@@ -961,6 +1026,87 @@ export default function AdminDashboard() {
         {/* TAB 1: ORDERS */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
+            {/* Unmatched Razorpay Payments Alert Banner */}
+            {unmatchedPayments.length > 0 && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <h3 className="font-serif font-bold text-base text-amber-950">
+                      Captured Razorpay Payments Not Recorded in Site Orders ({unmatchedPayments.length})
+                    </h3>
+                    <p className="text-xs text-amber-900/90 mt-0.5">
+                      These customers completed UPI/Card payment on Razorpay before returning to the checkout confirmation page. Call/WhatsApp to confirm items or record them below.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {unmatchedPayments.map((p) => (
+                    <div
+                      key={p.paymentId}
+                      className="bg-white border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-[#1c1917]">{p.receiverName}</span>
+                          <span className="font-bold text-[#b7860e] text-sm">
+                            ₹{p.amount.toLocaleString('en-IN')}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#166534] border border-[#a7f3d0] font-bold uppercase text-[10px]">
+                            {p.method} • PAID
+                          </span>
+                          <span className="font-mono text-stone-500 text-[11px]">{p.paymentId}</span>
+                        </div>
+                        <div className="text-stone-600 flex flex-wrap gap-x-3 gap-y-1">
+                          <span>
+                            🕒{' '}
+                            {new Date(p.createdAt).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                          {p.receiverPhone && <span>📞 {p.receiverPhone}</span>}
+                          {p.branch && <span>🏢 {p.branch}</span>}
+                          {p.email && <span>✉️ {p.email}</span>}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {p.receiverPhone && (
+                          <a
+                            href={`tel:${p.receiverPhone.replace(/[^0-9+]/g, '')}`}
+                            className="px-3 py-1.5 rounded-lg bg-[#faf8f5] border border-[#d6cfc3] text-[#b7860e] font-bold hover:bg-white"
+                          >
+                            Call
+                          </a>
+                        )}
+                        {p.receiverPhone && (
+                          <a
+                            href={`https://wa.me/91${p.receiverPhone.replace(/[^0-9]/g, '').slice(-10)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-[#166534] font-bold hover:bg-[#d1fae5]"
+                          >
+                            WhatsApp
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRecordUnmatchedPayment(p)}
+                          disabled={recordingPaymentId === p.paymentId}
+                          className="px-3 py-1.5 rounded-lg bg-[#d4a017] hover:bg-[#b7860e] text-[#1c1917] font-bold transition-colors disabled:opacity-50"
+                        >
+                          {recordingPaymentId === p.paymentId ? 'Saving...' : 'Record Order'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Sales & Orders Report Export Card */}
             <div className="bg-white border border-[#e8e2d5] p-4 sm:p-5 rounded-2xl shadow-sm space-y-4">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">

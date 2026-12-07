@@ -3,6 +3,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getDb } from '../_lib/db.js';
 import { sendOrderConfirmationEmail } from '../_lib/email.js';
+import { findExistingOrderByRazorpay } from '../_lib/razorpaySync.js';
 
 function safeParse<T>(val: unknown, fallback: T): T {
   if (val === null || val === undefined) return fallback;
@@ -138,6 +139,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const sql = getDb();
+
+    // Deduplicate if verify-payment or Razorpay reconciliation already saved this paid order
+    if (address.razorpayOrderId || address.razorpayPaymentId) {
+      try {
+        const existingId = await findExistingOrderByRazorpay(
+          sql,
+          address.razorpayOrderId,
+          address.razorpayPaymentId
+        );
+        if (existingId) {
+          const estimatedDelivery = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+          return res.status(201).json({ id: existingId, estimatedDelivery, deduplicated: true });
+        }
+      } catch (dedupErr) {
+        console.warn('Order deduplication check warning:', dedupErr);
+      }
+    }
+
     const id = `ORD${Date.now()}`;
     const estimatedDelivery = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
     const paymentStatus = paymentMethod === 'cod' ? 'pending' : 'paid';
@@ -157,6 +176,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ${paymentMethod}, ${paymentStatus}, ${sql.json(normalizedAddress)}, ${estimatedDelivery}
         )
       `;
+      if (address.razorpayOrderId) {
+        await sql`delete from pending_checkouts where razorpay_order_id = ${address.razorpayOrderId}`.catch(() => {});
+      }
     } catch (dbErr) {
       console.warn('Order DB insert error, proceeding with email confirmation:', dbErr);
     }

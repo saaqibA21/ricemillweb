@@ -67,7 +67,15 @@ export function loadRazorpayScript(): Promise<boolean> {
 /**
  * Step 1: Call backend to create Razorpay Order
  */
-export async function createBackendRazorpayOrder(amountInRupees: number, notes?: Record<string, string>) {
+export async function createBackendRazorpayOrder(
+  amountInRupees: number,
+  notes?: Record<string, string>,
+  draftOrder?: {
+    items: any[];
+    total: number;
+    address: Record<string, any>;
+  }
+) {
   // Amount in paise (minimum 100 paise = ₹1.00)
   const amountInPaise = Math.max(100, Math.round(amountInRupees * 100));
 
@@ -79,6 +87,7 @@ export async function createBackendRazorpayOrder(amountInRupees: number, notes?:
       currency: 'INR',
       receipt: `rcpt_${Date.now()}`,
       notes: notes || {},
+      draftOrder,
     }),
   });
 
@@ -120,5 +129,6 @@ export async function verifyBackendPaymentSignature(response: RazorpaySuccessRes
     verified: boolean;
     orderId: string;
     paymentId: string;
+    createdOrderId?: string;
   };
 }

@@ -1,36 +1,16 @@
 // api/verify-payment.ts
-// POST /api/verify-payment -> verifies Razorpay payment signature
+// POST /api/verify-payment -> verifies Razorpay payment signature and promotes draft order
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'node:crypto';
+import { getDb } from './_lib/db.js';
+import { getRazorpayCredentials, promotePendingCheckoutToOrder } from './_lib/razorpaySync.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  let key_secret = (
-    process.env.RAZORPAY_KEY_SECRET ||
-    process.env.RAZORPAY_SECRET ||
-    process.env.RAZORPAY_SECRET_KEY ||
-    'rkcuEq8GzycrtjYW7e1g6xQF'
-  ).replace(/^["']|["']$/g, '').trim();
-
-  // If old key secret or test key secret is lingering, fallback to active live secret
-  if (
-    key_secret === 'D9kizd8ieZyFWvBn4hh6pkXw' ||
-    key_secret === 'UL4gABm9WZpam9GpcVHMapsI' ||
-    key_secret === 'b9fg63fl6584T5RrZG8CzN4G' ||
-    key_secret === 'ZDcZMEoiuvzuCdoZotcgPNDh' ||
-    (process.env.RAZORPAY_KEY_ID && (
-      process.env.RAZORPAY_KEY_ID.startsWith('rzp_test_') ||
-      process.env.RAZORPAY_KEY_ID.includes('TiGmll') ||
-      process.env.RAZORPAY_KEY_ID.includes('TrmpDad9') ||
-      process.env.RAZORPAY_KEY_ID.includes('Trmq5qik') ||
-      process.env.RAZORPAY_KEY_ID.includes('TrnP7Ngc')
-    ))
-  ) {
-    key_secret = 'rkcuEq8GzycrtjYW7e1g6xQF';
-  }
+  const { key_secret } = getRazorpayCredentials();
 
   if (!key_secret) {
     return res.status(500).json({ error: 'Razorpay secret key not configured on server' });
@@ -77,12 +57,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    let createdOrderId: string | undefined;
+    try {
+      const sql = getDb();
+      const promoted = await promotePendingCheckoutToOrder(sql, {
+        razorpayOrderId: orderId,
+        razorpayPaymentId: paymentId,
+      });
+      if (promoted?.orderId) {
+        createdOrderId = promoted.orderId;
+      }
+    } catch (promoteErr) {
+      console.warn('Pending checkout promotion warning:', promoteErr);
+    }
+
     return res.status(200).json({
       success: true,
       verified: true,
       message: 'Payment signature verified successfully',
       orderId,
       paymentId,
+      createdOrderId,
     });
   } catch (err: any) {
     console.error('Razorpay verify-payment error:', err);
