@@ -31,6 +31,10 @@ import {
   EyeOff,
   Lock,
   User,
+  Download,
+  Calendar,
+  FileSpreadsheet,
+  Printer,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Product, PriceOption } from '../../types';
@@ -41,6 +45,14 @@ import {
   getDataUrlSizeBytes,
   formatFileSize,
 } from '../../utils/imageCompressor';
+import {
+  ReportMode,
+  toLocalYMD,
+  filterOrdersForReport,
+  computeReportSummary,
+  downloadCsvReport,
+  printPdfReport,
+} from '../../utils/reportExport';
 
 interface OrderItem {
   product: { name: string };
@@ -188,6 +200,15 @@ export default function AdminDashboard() {
   const [testingEmail, setTestingEmail] = useState(false);
   const [dbWarning, setDbWarning] = useState<string | null>(null);
   const [isQuotaExceeded, setIsQuotaExceeded] = useState(false);
+
+  // Sales report download state
+  const todayYMD = toLocalYMD(new Date());
+  const [reportMode, setReportMode] = useState<ReportMode>('day');
+  const [reportDay, setReportDay] = useState(todayYMD);
+  const [reportMonth, setReportMonth] = useState(todayYMD.slice(0, 7));
+  const [reportYear, setReportYear] = useState(todayYMD.slice(0, 4));
+  const [reportFromDate, setReportFromDate] = useState(`${todayYMD.slice(0, 7)}-01`);
+  const [reportToDate, setReportToDate] = useState(todayYMD);
 
   const navigate = useNavigate();
   const token = localStorage.getItem('admin_token');
@@ -626,6 +647,57 @@ export default function AdminDashboard() {
     });
   }, [orders, orderSearch, paymentMethodFilter, paymentStatusFilter, orderStatusFilter]);
 
+  const availableYears = useMemo(() => {
+    const currentY = new Date().getFullYear();
+    const yearSet = new Set<string>([String(currentY), String(currentY - 1)]);
+    for (const o of orders) {
+      const y = toLocalYMD(o.created_at).slice(0, 4);
+      if (y) yearSet.add(y);
+    }
+    return Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+  }, [orders]);
+
+  const reportData = useMemo(() => {
+    return filterOrdersForReport(orders, {
+      mode: reportMode,
+      day: reportDay,
+      month: reportMonth,
+      year: reportYear,
+      fromDate: reportFromDate,
+      toDate: reportToDate,
+    });
+  }, [orders, reportMode, reportDay, reportMonth, reportYear, reportFromDate, reportToDate]);
+
+  const reportSummary = useMemo(() => computeReportSummary(reportData.filtered), [reportData.filtered]);
+
+  const handleDownloadCsv = () => {
+    if (reportMode === 'custom' && reportFromDate && reportToDate && reportFromDate > reportToDate) {
+      toast.error('Start date cannot be after end date');
+      return;
+    }
+    if (reportData.filtered.length === 0) {
+      toast.error('No orders found for the selected period');
+      return;
+    }
+    downloadCsvReport(reportData.filtered, reportData.periodLabel, reportData.filenameSlug);
+    toast.success(`Downloaded ${reportData.periodLabel} (${reportData.filtered.length} orders)`);
+  };
+
+  const handlePrintReport = () => {
+    if (reportMode === 'custom' && reportFromDate && reportToDate && reportFromDate > reportToDate) {
+      toast.error('Start date cannot be after end date');
+      return;
+    }
+    if (reportData.filtered.length === 0) {
+      toast.error('No orders found for the selected period');
+      return;
+    }
+    const opened = printPdfReport(reportData.filtered, reportData.periodLabel);
+    if (!opened) {
+      toast.error('Please allow pop-ups in your browser to print or save as PDF');
+    }
+  };
+
   const filteredAdminProducts = useMemo(() => {
     return adminProducts.filter((p) => {
       if (!productSearch) return true;
@@ -889,6 +961,210 @@ export default function AdminDashboard() {
         {/* TAB 1: ORDERS */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
+            {/* Sales & Orders Report Export Card */}
+            <div className="bg-white border border-[#e8e2d5] p-4 sm:p-5 rounded-2xl shadow-sm space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#fefce8] border border-[#fde68a] flex items-center justify-center text-[#b7860e] shrink-0">
+                    <Download className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-serif font-bold text-base text-[#1c1917]">
+                      Download Sales &amp; Orders Report
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      Export Daily, Monthly, Yearly, or Custom Date Range reports in Excel (CSV) or PDF
+                    </p>
+                  </div>
+                </div>
+
+                {/* Period Type Selector */}
+                <div className="flex flex-wrap gap-1.5 bg-[#faf8f5] p-1 rounded-xl border border-[#e8e2d5]">
+                  {(
+                    [
+                      { id: 'day', label: 'Daily Report' },
+                      { id: 'month', label: 'Monthly Report' },
+                      { id: 'year', label: 'Yearly Report' },
+                      { id: 'custom', label: 'Date Range' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setReportMode(tab.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                        reportMode === tab.id
+                          ? 'bg-[#d4a017] text-[#1c1917] shadow-sm'
+                          : 'text-stone-600 hover:text-[#1c1917] hover:bg-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pt-3 border-t border-[#f0eae1]">
+                {/* Date Inputs */}
+                <div className="flex flex-wrap items-end gap-3">
+                  {reportMode === 'day' && (
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                        Select Date
+                      </label>
+                      <div className="relative">
+                        <Calendar className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="date"
+                          value={reportDay}
+                          onChange={(e) => setReportDay(e.target.value)}
+                          className="bg-[#faf8f5] border border-[#d6cfc3] rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-[#1c1917] focus:outline-none focus:border-[#d4a017]"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {reportMode === 'month' && (
+                    <>
+                      <div>
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                          Month
+                        </label>
+                        <select
+                          value={reportMonth.split('-')[1] || '01'}
+                          onChange={(e) => {
+                            const y = reportMonth.split('-')[0] || todayYMD.slice(0, 4);
+                            setReportMonth(`${y}-${e.target.value}`);
+                          }}
+                          className="bg-[#faf8f5] border border-[#d6cfc3] rounded-xl px-3 py-2 text-xs font-semibold text-[#1c1917] focus:outline-none focus:border-[#d4a017]"
+                        >
+                          {[
+                            ['01', 'January'],
+                            ['02', 'February'],
+                            ['03', 'March'],
+                            ['04', 'April'],
+                            ['05', 'May'],
+                            ['06', 'June'],
+                            ['07', 'July'],
+                            ['08', 'August'],
+                            ['09', 'September'],
+                            ['10', 'October'],
+                            ['11', 'November'],
+                            ['12', 'December'],
+                          ].map(([num, name]) => (
+                            <option key={num} value={num}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                          Year
+                        </label>
+                        <select
+                          value={reportMonth.split('-')[0] || todayYMD.slice(0, 4)}
+                          onChange={(e) => {
+                            const m = reportMonth.split('-')[1] || '01';
+                            setReportMonth(`${e.target.value}-${m}`);
+                          }}
+                          className="bg-[#faf8f5] border border-[#d6cfc3] rounded-xl px-3 py-2 text-xs font-semibold text-[#1c1917] focus:outline-none focus:border-[#d4a017]"
+                        >
+                          {availableYears.map((y) => (
+                            <option key={y} value={y}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
+
+                  {reportMode === 'year' && (
+                    <div>
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                        Select Year
+                      </label>
+                      <select
+                        value={reportYear}
+                        onChange={(e) => setReportYear(e.target.value)}
+                        className="bg-[#faf8f5] border border-[#d6cfc3] rounded-xl px-4 py-2 text-xs font-semibold text-[#1c1917] focus:outline-none focus:border-[#d4a017]"
+                      >
+                        {availableYears.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {reportMode === 'custom' && (
+                    <>
+                      <div>
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                          From Date
+                        </label>
+                        <input
+                          type="date"
+                          value={reportFromDate}
+                          max={reportToDate || undefined}
+                          onChange={(e) => setReportFromDate(e.target.value)}
+                          className="bg-[#faf8f5] border border-[#d6cfc3] rounded-xl px-3 py-2 text-xs font-semibold text-[#1c1917] focus:outline-none focus:border-[#d4a017]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block mb-1">
+                          To Date
+                        </label>
+                        <input
+                          type="date"
+                          value={reportToDate}
+                          min={reportFromDate || undefined}
+                          onChange={(e) => setReportToDate(e.target.value)}
+                          className="bg-[#faf8f5] border border-[#d6cfc3] rounded-xl px-3 py-2 text-xs font-semibold text-[#1c1917] focus:outline-none focus:border-[#d4a017]"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {/* Live Preview Metrics */}
+                  <div className="flex flex-wrap items-center gap-2 bg-[#faf8f5] border border-[#e8e2d5] rounded-xl px-3.5 py-2 text-xs">
+                    <span className="font-bold text-[#1c1917]">
+                      {reportSummary.totalOrders} order{reportSummary.totalOrders !== 1 ? 's' : ''}
+                    </span>
+                    <span className="text-stone-300">•</span>
+                    <span className="font-bold text-[#b7860e]">
+                      ₹{reportSummary.totalRevenue.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-stone-300">•</span>
+                    <span className="text-stone-600">
+                      {reportSummary.totalBags} bag{reportSummary.totalBags !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Download Action Buttons */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsv}
+                    className="flex items-center gap-2 bg-[#166534] hover:bg-[#14532d] text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors shadow-sm"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" />
+                    Download Excel / CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintReport}
+                    className="flex items-center gap-2 bg-[#fefce8] hover:bg-[#fef08a] text-[#926b09] border border-[#d4a017] px-4 py-2 rounded-xl text-xs font-bold transition-colors shadow-sm"
+                  >
+                    <Printer className="w-4 h-4" />
+                    Print / Save PDF
+                  </button>
+                </div>
+              </div>
+            </div>
             <div className="bg-white border border-[#e8e2d5] p-4 rounded-2xl flex flex-wrap items-center gap-4 shadow-sm">
               <div className="relative flex-1 min-w-[220px]">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
