@@ -1,8 +1,7 @@
 // src/pages/ProductDetail.tsx
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ShoppingCart, Star, ArrowLeft, Check, Truck, Shield, Award } from 'lucide-react';
-import { getProductBySlug } from '../data/products';
+import { ShoppingCart, Star, Check, Truck, Shield, Award } from 'lucide-react';
 import { useProductsStore } from '../store/productsStore';
 import { useCartStore } from '../store/cartStore';
 import { useTranslation } from '../store/languageStore';
@@ -13,7 +12,7 @@ export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
   const products = useProductsStore((s) => s.products);
   const hasLoadedFromServer = useProductsStore((s) => s.hasLoadedFromServer);
-  const product = products.find((p) => p.slug === slug) || getProductBySlug(slug || '');
+  const product = products.find((p) => p.slug === slug);
   const addItem = useCartStore((s) => s.addItem);
   const { t, lang } = useTranslation();
   const isTa = lang === 'ta';
@@ -39,6 +38,26 @@ export default function ProductDetail() {
       setQuantity(1);
     }
   }, [product, slug]);
+
+  if (!hasLoadedFromServer && !product) {
+    return (
+      <main className="pt-24 pb-20 min-h-screen">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 animate-pulse">
+          <div className="h-4 w-48 bg-stone-200 rounded mb-8" />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+            <div className="aspect-square rounded-2xl bg-stone-200 border border-[#e8e2d5]" />
+            <div className="space-y-4 py-2">
+              <div className="h-4 w-28 bg-stone-200 rounded" />
+              <div className="h-10 w-3/4 bg-stone-200 rounded" />
+              <div className="h-20 w-full bg-stone-200 rounded" />
+              <div className="h-12 w-40 bg-stone-200 rounded" />
+              <div className="h-12 w-full bg-stone-200 rounded" />
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   if (!product) {
     return (
@@ -97,7 +116,7 @@ export default function ProductDetail() {
           <div>
             <div className="aspect-square rounded-2xl overflow-hidden bg-[#faf8f5] border border-[#e8e2d5] mb-4 shadow-sm">
               <img
-                src={product.images[activeImg] || product.image}
+                src={activeImg === 0 ? (product.image || product.images[0]) : (product.images[activeImg] || product.image)}
                 alt={displayName}
                 className="w-full h-full object-cover"
                 onError={(e) => {

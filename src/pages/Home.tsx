@@ -86,13 +86,14 @@ export default function Home() {
   }, []);
 
   const products = useProductsStore((s) => s.products);
+  const hasLoadedFromServer = useProductsStore((s) => s.hasLoadedFromServer);
   const bagSlugs = [
     'raja-rajaun-brand-rice',
-    'sri-baba-gold-brand',
-    'royal-bullet',
     'double-roses-brand',
+    'keshar-kali-wada-kolam',
+    'no-1-vellai-ponni-rice-jute',
     'orange-gold-idly-dosa-rice',
-    'ashirvaadam',
+    'vip-three-roses-ponni-rice',
   ];
   const featuredProducts = (
     bagSlugs
@@ -135,11 +136,23 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featuredProducts.map((p) => (
-              <div key={p.id} className="product-card-anim">
-                <ProductCard product={p} />
-              </div>
-            ))}
+            {!hasLoadedFromServer && products.length === 0
+              ? Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="card bg-white animate-pulse overflow-hidden">
+                    <div className="aspect-[4/3] bg-stone-200" />
+                    <div className="p-5 space-y-3">
+                      <div className="h-3 w-24 bg-stone-200 rounded" />
+                      <div className="h-5 w-3/4 bg-stone-200 rounded" />
+                      <div className="h-4 w-full bg-stone-200 rounded" />
+                      <div className="h-6 w-1/3 bg-stone-200 rounded pt-2" />
+                    </div>
+                  </div>
+                ))
+              : featuredProducts.map((p) => (
+                  <div key={p.id} className="product-card-anim">
+                    <ProductCard product={p} />
+                  </div>
+                ))}
           </div>
 
           <div className="text-center mt-12">

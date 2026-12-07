@@ -32,19 +32,22 @@ function safeArray<T>(val: unknown, fallback: T[] = []): T[] {
 }
 
 function normalizeProduct(p: Product): Product {
+  const images = safeArray<string>(p.images, [p.image || '/assets/rice-bowl.jpg']);
+  const primaryImage = p.image || images[0] || '/assets/rice-bowl.jpg';
   return {
     ...p,
+    image: primaryImage,
     badges: safeArray<string>(p.badges, ['Premium Quality']),
     prices: safeArray(p.prices, [{ weight: '26 kg', weightKg: 26, price: 1100, originalPrice: 1250 }]),
-    images: safeArray<string>(p.images, [p.image || '/assets/rice-bowl.jpg']),
+    images: images[0] === primaryImage ? images : [primaryImage, ...images.filter((img) => img !== primaryImage)],
     bestFor: safeArray<string>(p.bestFor, ['Daily Cooking']),
   };
 }
 
-export const useProductsStore = create<ProductsState>((set) => ({
-  products: initialProducts.map(normalizeProduct),
-  varieties: initialVarieties,
-  isLoading: false,
+export const useProductsStore = create<ProductsState>((set, get) => ({
+  products: [],
+  varieties: [],
+  isLoading: true,
   hasLoadedFromServer: false,
   error: null,
 
@@ -67,12 +70,31 @@ export const useProductsStore = create<ProductsState>((set) => ({
         });
         return useCartStore.getState().syncWithCatalog(normalized);
       } else {
-        set({ isLoading: false, hasLoadedFromServer: true });
+        if (get().products.length === 0) {
+          set({
+            products: initialProducts.map(normalizeProduct),
+            varieties: initialVarieties,
+            isLoading: false,
+            hasLoadedFromServer: true,
+          });
+        } else {
+          set({ isLoading: false, hasLoadedFromServer: true });
+        }
         return false;
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to fetch products';
-      set({ isLoading: false, hasLoadedFromServer: true, error: message });
+      if (get().products.length === 0) {
+        set({
+          products: initialProducts.map(normalizeProduct),
+          varieties: initialVarieties,
+          isLoading: false,
+          hasLoadedFromServer: true,
+          error: message,
+        });
+      } else {
+        set({ isLoading: false, hasLoadedFromServer: true, error: message });
+      }
       return false;
     }
   },

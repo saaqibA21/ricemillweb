@@ -14,7 +14,7 @@ const sortOptions = [
 ];
 
 export default function Shop() {
-  const { products, varieties, isLoading } = useProductsStore();
+  const { products, varieties, hasLoadedFromServer } = useProductsStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [selectedVariety, setSelectedVariety] = useState(searchParams.get('variety') || 'All');
@@ -143,13 +143,33 @@ export default function Shop() {
 
         {/* Results count */}
         <p className="text-stone-500 text-sm mb-6 font-medium">
-          Showing {filtered.length} product{filtered.length !== 1 ? 's' : ''}
-          {selectedVariety !== 'All' && ` in ${selectedVariety}`}
-          {searchQuery && ` for "${searchQuery}"`}
+          {!hasLoadedFromServer && products.length === 0 ? (
+            'Loading latest rice catalog...'
+          ) : (
+            <>
+              Showing {filtered.length} product{filtered.length !== 1 ? 's' : ''}
+              {selectedVariety !== 'All' && ` in ${selectedVariety}`}
+              {searchQuery && ` for "${searchQuery}"`}
+            </>
+          )}
         </p>
 
         {/* Product Grid */}
-        {filtered.length > 0 ? (
+        {!hasLoadedFromServer && products.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="card bg-white animate-pulse overflow-hidden">
+                <div className="aspect-[4/3] bg-stone-200" />
+                <div className="p-5 space-y-3">
+                  <div className="h-3 w-24 bg-stone-200 rounded" />
+                  <div className="h-5 w-3/4 bg-stone-200 rounded" />
+                  <div className="h-4 w-full bg-stone-200 rounded" />
+                  <div className="h-6 w-1/3 bg-stone-200 rounded pt-2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filtered.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {filtered.map((p) => (
               <ProductCard key={p.id} product={p} />
